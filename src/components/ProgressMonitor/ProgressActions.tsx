@@ -32,10 +32,13 @@ export function ProgressActions({
   onStartSewing,
   onStartMaskTrace,
 }: ProgressActionsProps) {
+  const canResume = canResumeSewing(machineStatus, hasSewingProgress);
+  const canStart = canStartSewing(machineStatus, hasSewingProgress);
+
   return (
     <div className="flex gap-2 flex-shrink-0">
       {/* Resume has highest priority when available */}
-      {canResumeSewing(machineStatus) && (
+      {canResume && (
         <Button
           onClick={onResumeSewing}
           disabled={isDeleting}
@@ -48,7 +51,7 @@ export function ProgressActions({
       )}
 
       {/* Start Sewing - primary action, takes more space */}
-      {canStartSewing(machineStatus) && !canResumeSewing(machineStatus) && (
+      {canStart && !canResume && (
         <Button
           onClick={onStartSewing}
           disabled={isDeleting}

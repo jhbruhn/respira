@@ -92,12 +92,17 @@ export function canUploadPattern(status: MachineStatus): boolean {
 
 /**
  * Determines if sewing can be started in the current state.
- * Allows starting from ready state or resuming from interrupted states.
+ * Allows starting from ready states or resuming from interrupted states.
+ * SEWING_WAIT is also the ready state before the first stitch; if stitches
+ * have already progressed, it represents a pause and should be resumed instead.
  */
-export function canStartSewing(status: MachineStatus): boolean {
-  // Only in specific ready states
+export function canStartSewing(
+  status: MachineStatus,
+  hasSewingProgress = false,
+): boolean {
   return (
     status === MachineStatus.MASK_TRACE_COMPLETE ||
+    (status === MachineStatus.SEWING_WAIT && !hasSewingProgress) ||
     status === MachineStatus.PAUSE ||
     status === MachineStatus.SEWING_INTERRUPTION
   );
@@ -127,13 +132,18 @@ export function canStartMaskTrace(
 
 /**
  * Determines if sewing can be resumed in the current state.
- * Only for PAUSE and SEWING_INTERRUPTION - not STOP, which requires
- * the user to resolve the error on the machine first.
+ * SEWING_WAIT with existing stitch progress is also a paused state.
+ * STOP is excluded because it requires the user to resolve the error on the
+ * machine first.
  */
-export function canResumeSewing(status: MachineStatus): boolean {
+export function canResumeSewing(
+  status: MachineStatus,
+  hasSewingProgress = false,
+): boolean {
   return (
     status === MachineStatus.PAUSE ||
-    status === MachineStatus.SEWING_INTERRUPTION
+    status === MachineStatus.SEWING_INTERRUPTION ||
+    (status === MachineStatus.SEWING_WAIT && hasSewingProgress)
   );
 }
 
