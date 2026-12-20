@@ -106,6 +106,16 @@ export function usePatternTransform({
     if (!pesData || patternUploaded || isUploading) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        (e.target instanceof HTMLElement &&
+          (e.target.isContentEditable ||
+            e.target.closest("input,textarea,select,[role=dialog]")))
+      )
+        return;
       const step = e.shiftKey ? 1 : 10; // 0.1mm or 1mm in 0.1mm units
       let dx = 0;
       let dy = 0;

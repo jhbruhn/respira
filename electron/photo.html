@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:18px system-ui;margin:8%;color:#103b38}img{max-width:100%;max-height:50vh;display:block;margin:20px auto}button{background:#12665a;color:white;padding:16px;border:none;border-radius:12px;font:inherit}</style>
+<h2>Zdjęcie tamborka</h2><p>Trzymaj telefon równolegle do materiału. Pokaż wszystkie cztery znaczniki. Ustaw bok z mocowaniem poziomo u góry zdjęcia, nawet gdy materiał zasłania bolce. Użyj obiektywu 1×.</p>
+<input type=file accept="image/*" capture="environment"><img><button disabled>Wyślij na komputer</button><p id=msg></p>
+<script>
+const input=document.querySelector("input"), button=document.querySelector("button"), img=document.querySelector("img");
+let blob;
+input.onchange=async()=>{
+  button.disabled=true;
+  if(!input.files.length)return;
+  try{
+    const bitmap=await createImageBitmap(input.files[0]);
+    const c=document.createElement("canvas"), k=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
+    c.width=bitmap.width*k;c.height=bitmap.height*k;
+    c.getContext("2d").drawImage(bitmap,0,0,c.width,c.height);bitmap.close();
+    blob=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.9));
+    URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(blob);button.disabled=false;
+  }catch{msg.textContent="Nie udało się odczytać zdjęcia. Spróbuj JPEG."}
+};
+button.onclick=async()=>{
+  input.disabled=button.disabled=true;
+  try{
+    if(!(await fetch(location.href,{method:"POST",body:blob})).ok)throw Error();
+    msg.textContent="Zdjęcie wysłane. Możesz zamknąć kartę.";
+  }catch{msg.textContent="Nie udało się wysłać. Wygeneruj nowy kod QR."}
+};
+</script>

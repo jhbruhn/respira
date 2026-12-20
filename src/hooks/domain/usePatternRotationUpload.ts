@@ -1,3 +1,4 @@
+import { checkLayout } from "../../utils/hoopLayout";
 import { useCallback } from "react";
 import type { PesPatternData } from "../../formats/import/pesImporter";
 import { transformStitchesRotation } from "../../utils/rotationUtils";
@@ -9,6 +10,7 @@ import {
 } from "../../components/PatternCanvas/patternCanvasHelpers";
 
 export interface UsePatternRotationUploadParams {
+  field: number;
   uploadPattern: (
     penData: Uint8Array,
     uploadedPesData: PesPatternData,
@@ -51,6 +53,7 @@ export interface UsePatternRotationUploadReturn {
  */
 export function usePatternRotationUpload({
   uploadPattern,
+  field,
   setUploadedPattern,
 }: UsePatternRotationUploadParams): UsePatternRotationUploadReturn {
   const handleUpload = useCallback(
@@ -111,6 +114,7 @@ export function usePatternRotationUpload({
 
         // Save uploaded pattern to store for preview BEFORE starting upload
         // This allows the preview to show immediately when isUploading becomes true
+        checkLayout(rotatedBounds, adjustedOffset, field);
         setUploadedPattern(pesDataForUpload, adjustedOffset);
 
         // Upload the pattern with offset
@@ -129,6 +133,7 @@ export function usePatternRotationUpload({
 
       // No rotation case
       // Save uploaded pattern to store BEFORE starting upload
+      checkLayout(pesDataForUpload.bounds, patternOffset, field);
       setUploadedPattern(pesDataForUpload, patternOffset);
 
       // Upload the pattern
@@ -141,7 +146,7 @@ export function usePatternRotationUpload({
         // No need to pass originalPesData since it's the same as pesDataForUpload
       );
     },
-    [uploadPattern, setUploadedPattern],
+    [uploadPattern, setUploadedPattern, field],
   );
 
   return {

@@ -1,3 +1,5 @@
+import { addresses, receivePhoto } from "./photoReceiver";
+import phonePage from "./photo.html?raw";
 import { app, BrowserWindow, ipcMain, dialog, protocol } from "electron";
 import { join, resolve, normalize, isAbsolute } from "path";
 import { promises as fs } from "fs";
@@ -111,6 +113,53 @@ function createWindow() {
       webSecurity: true,
       // SharedArrayBuffer enabled via proper COOP/COEP headers below
     },
+  });
+
+  let receiver: ReturnType<typeof receivePhoto> | undefined;
+  const cancelPhoto = () => {
+    receiver?.close();
+    receiver = undefined;
+  };
+  const channel = "fabric:photo";
+  ipcMain.handle(channel, async (event, action: unknown, ip: unknown) => {
+    const frame = event.senderFrame;
+    if (
+      !frame ||
+      event.sender !== mainWindow.webContents ||
+      frame !== event.sender.mainFrame
+    )
+      throw Error("Invalid window");
+    const page = new URL(frame.url);
+    if (
+      MAIN_WINDOW_VITE_DEV_SERVER_URL
+        ? page.origin !== new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin
+        : page.protocol !== "app:" ||
+          page.host !== "." ||
+          page.pathname !== "/index.html"
+    )
+      throw Error("Invalid origin");
+    switch (action) {
+      case "addresses":
+        return addresses();
+      case "start": {
+        if (typeof ip !== "string") throw Error("Missing address");
+        cancelPhoto();
+        receiver = receivePhoto(ip, phonePage);
+        return receiver.ready;
+      }
+      case "take":
+        return receiver?.take();
+      case "stop":
+        cancelPhoto();
+        return;
+      default:
+        throw Error("Unknown photo action");
+    }
+  });
+  mainWindow.webContents.on("did-start-loading", cancelPhoto);
+  mainWindow.on("closed", () => {
+    cancelPhoto();
+    ipcMain.removeHandler(channel);
   });
 
   // Handle Web Bluetooth device selection

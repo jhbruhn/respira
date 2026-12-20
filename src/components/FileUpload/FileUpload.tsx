@@ -1,3 +1,5 @@
+import { HoopLimitError } from "@/utils/hoopLayout";
+import { resolveHoop, useHoopStore } from "@/stores/useHoopStore";
 /**
  * FileUpload Component
  *
@@ -126,21 +128,43 @@ export function FileUpload() {
     ),
   });
 
+  const hoop = resolveHoop(machineInfo, useHoopStore());
+  const [layoutError, setLayoutError] = useState<string | null>(null);
   // Pattern rotation and upload hook - handles rotation transformation
   const { handleUpload: handlePatternUpload } = usePatternRotationUpload({
+    field: hoop.field,
     uploadPattern,
     setUploadedPattern,
   });
 
+  const validation = usePatternValidation({
+    pesData,
+    machineInfo: hoop,
+    patternOffset,
+    patternRotation,
+  });
+  const boundsCheck = hoop.conflict
+    ? {
+        fits: false,
+        error: "Hoop size mismatch. Check the installed hoop and photo.",
+      }
+    : validation;
+
   // Wrapper to call upload with current pattern data
   const handleUpload = useCallback(async () => {
-    if (pesData && displayFileName) {
-      await handlePatternUpload(
-        pesData,
-        displayFileName,
-        patternOffset,
-        patternRotation,
-      );
+    if (boundsCheck.fits && pesData && displayFileName) {
+      setLayoutError(null);
+      try {
+        await handlePatternUpload(
+          pesData,
+          displayFileName,
+          patternOffset,
+          patternRotation,
+        );
+      } catch (error) {
+        if (error instanceof HoopLimitError) setLayoutError(error.message);
+        else throw error;
+      }
     }
   }, [
     pesData,
@@ -148,15 +172,8 @@ export function FileUpload() {
     patternOffset,
     patternRotation,
     handlePatternUpload,
+    boundsCheck.fits,
   ]);
-
-  // Pattern validation hook - checks if pattern fits in hoop
-  const boundsCheck = usePatternValidation({
-    pesData,
-    machineInfo,
-    patternOffset,
-    patternRotation,
-  });
 
   const borderColor = pesData
     ? "border-secondary-600 dark:border-secondary-500"
@@ -243,6 +260,11 @@ export function FileUpload() {
           isFileLoading={isLoading}
         />
 
+        {layoutError && (
+          <p role="alert" className="text-sm text-destructive">
+            {layoutError}
+          </p>
+        )}
         <BoundsValidator
           pesData={pesData}
           machineStatus={machineStatus}
