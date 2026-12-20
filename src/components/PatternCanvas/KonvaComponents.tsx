@@ -9,7 +9,7 @@ import { canvasColors } from "../../utils/cssVariables";
 interface GridProps {
   gridSize: number;
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
-  machineInfo: MachineInfo | null;
+  machineInfo: Pick<MachineInfo, "maxWidth" | "maxHeight"> | null;
   colorOverride?: string;
 }
 
@@ -86,7 +86,7 @@ export const Origin = memo(({ colorOverride }: { colorOverride?: string }) => {
 Origin.displayName = "Origin";
 
 interface HoopProps {
-  machineInfo: MachineInfo;
+  machineInfo: Pick<MachineInfo, "maxWidth" | "maxHeight">;
 }
 
 export const Hoop = memo(({ machineInfo }: HoopProps) => {

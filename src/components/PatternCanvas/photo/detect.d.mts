@@ -1,5 +1,6 @@
 type Point = [number, number];
 export function detect(img: ImageData): {
+  field: 70 | 100;
   markers: Point[];
   corners: Point[];
   opening: Point[];

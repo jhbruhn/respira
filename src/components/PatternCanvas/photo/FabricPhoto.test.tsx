@@ -48,7 +48,7 @@ it("allows a local photo without Electron, adjusts opacity and removes the overl
     terminate() {}
     postMessage() {
       this.onmessage?.({
-        data: { image: {}, preview: new Blob(), warnings: [] },
+        data: { field: 70, image: {}, preview: new Blob(), warnings: [] },
       });
     }
   }
@@ -66,6 +66,7 @@ it("allows a local photo without Electron, adjusts opacity and removes the overl
   fireEvent.change(document.querySelector('input[type="file"]')!, {
     target: { files: [new File(["image"], "test.jpg")] },
   });
+  expect(await screen.findByText(/Detected 70/)).toBeTruthy();
   fireEvent.click(await screen.findByText("Back to pattern"));
   const opacity = await screen.findByLabelText("Photo opacity");
   fireEvent.change(opacity, { target: { value: "0.35" } });

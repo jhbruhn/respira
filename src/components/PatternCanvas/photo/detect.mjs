@@ -145,41 +145,62 @@ export function camera(
   };
 }
 
-function score(img, p) {
+// mm from the centre to the top marker (-a, -b). The MFP70 offsets
+// use the measured 95.5 mm opening, 9 mm inset and 4 mm gap (PR #95).
+// Depth is an estimate used only to search for the actual inner edges.
+const large = {
+  field: 100,
+  opening: 130,
+  a: 36,
+  b: 78,
+  height: 8.9,
+  templates: [
+    [18, 20, 27, 28, 44, 45],
+    [18, 19, 35, 36, 43, 45],
+  ],
+};
+const small = {
+  field: 70,
+  opening: 95.5,
+  a: 32.95,
+  b: 57.55,
+  height: 8.9,
+  templates: [[18, 19, 29, 35, 36, 42, 44, 45]],
+};
+function score(img, p, profile) {
   const { width: w, height: h, data } = img;
-  const cam = camera(p, w, h);
+  const { a: A, b: B, templates } = profile;
+  const cam = camera(p, w, h, A, B);
   if (cam.skew > 0.21 || cam.cos < 0.58 || cam.scale < 2.35) return;
   function sample(x, y) {
     const [u, v] = cam.at(x, y, 0);
     return 4 * (Math.floor(u) + Math.floor(v) * w);
   }
-  const centers = [],
-    templates = [
-      [18, 20, 27, 28, 44, 45],
-      [18, 19, 35, 36, 43, 45],
-    ];
+  const centers = [];
   let sum = 0;
   for (let j = 0; j < 4; j++) {
     const [u, v] = [
-      [-36, -78],
-      [78, -36],
-      [36, 78],
-      [-78, 36],
+      [-A, -B],
+      [B, -A],
+      [A, B],
+      [-B, A],
     ][j];
     const cells = [];
     for (let row = 0; row < 8; row++)
       for (let col = 0; col < 8; col++) {
         let x = (col - 3.5) * (11.6 / 8),
           y = (row - 3.5) * (11.6 / 8);
-        for (let z = 0; z < j; z++) [x, y] = [y, -x];
+        for (let z = 0; z < j; z++)
+          [x, y] = profile === small ? [-y, x] : [y, -x];
         const bit =
           !col ||
           !row ||
           row === 7 ||
           col === 7 ||
-          templates[j % 2].includes(8 * row + col);
+          templates[j % templates.length].includes(8 * row + col);
         cells.push([x, y, bit]);
       }
+    const lightCount = 28 + templates[0].length;
     let best = -Infinity,
       tx = 0,
       ty = 0;
@@ -190,8 +211,8 @@ function score(img, p) {
         const vals = cells.map(([x, y, bit]) => {
           const k = sample(u + x + a * 0.32, v + y + b * 0.32);
           const l = (data[k] + 2 * data[k + 1] + data[k + 2]) / 4;
-          if (bit) L += l / 34;
-          else D += l / 30;
+          if (bit) L += l / lightCount;
+          else D += l / (64 - lightCount);
           return l;
         });
         const match = vals.filter(
@@ -208,12 +229,13 @@ function score(img, p) {
     centers.push(cam.at(u + tx, v + ty, 0));
     sum += best;
   }
-  return { quality: sum, markers: centers };
+  return { quality: sum, markers: centers, profile };
 }
 export function detect(img) {
   const candidates = locate(img),
     n = candidates.length;
   let best;
+  const scores = new Map();
   for (let a = 0; a < n; a++)
     for (let b = a + 1; b < n; b++)
       for (let c = b + 1; c < n; c++)
@@ -232,27 +254,45 @@ export function detect(img) {
           );
           if (Math.min(...lengths) < 3.2 || Math.max(...lengths) > 11) continue;
           for (let i = 0; i < 4; i++) {
-            let quality;
-            try {
-              quality = score(img, p);
-            } catch {
-              break;
+            for (const profile of [large, small]) {
+              let quality;
+              try {
+                quality = score(img, p, profile);
+              } catch {
+                continue;
+              }
+              if (!quality) continue;
+              scores.set(
+                profile,
+                Math.max(scores.get(profile) ?? 0, quality.quality),
+              );
+              if (!best || quality.quality > best.quality) best = quality;
             }
-            if (quality && (!best || quality.quality > best.quality))
-              best = quality;
             p.push(p.shift());
           }
         }
   if (!best)
     throw Error("Show all four markers and take a sharp photo from above.");
+  const profile = best.profile;
+  // Reject ambiguous profiles instead of defaulting to the larger field.
+  if (best.quality - (scores.get(profile === small ? large : small) ?? 0) < 8)
+    throw Error(
+      "Hoop size is ambiguous. Retake a closer photo with all four markers visible.",
+    );
   const options = best.markers
     .map((_, i) => {
       const markers = best.markers.slice(i).concat(best.markers.slice(0, i));
-      return { ...mount(img, markers), markers };
+      return { ...mount(img, markers, profile), markers };
     })
     .sort((a, b) => b.value - a.value);
   // Reject warm textile patterns that can imitate a pair of metal studs.
-  const probe = camera(options[0].markers, img.width, img.height);
+  const probe = camera(
+    options[0].markers,
+    img.width,
+    img.height,
+    profile.a,
+    profile.b,
+  );
   let neutral = 0;
   for (const x of [-21, -17, -13, 13, 17, 21])
     for (let y = -122; y <= -108; y++) {
@@ -266,20 +306,26 @@ export function detect(img) {
     neutral >= 9 &&
     options[0].value >= 29 &&
     options[0].value - options[1].value >= 13;
-  const top = hasMount ? options[0] : frameUp(options, img.width, img.height);
+  const top = hasMount
+    ? options[0]
+    : frameUp(options, img.width, img.height, profile);
   best = {
     ...best,
     markers: top.markers,
     pins: hasMount ? top.pins : undefined,
     orientation: hasMount ? "mount" : "frame",
   };
-  return { ...best, ...geometry(img, best.markers) };
+  return {
+    ...best,
+    field: profile.field,
+    ...geometry(img, best.markers, profile),
+  };
 }
 
 // Score the two circular studs of the fixed carriage. Coordinates in mm.
-export function mount(img, markers) {
+export function mount(img, markers, profile = large) {
   const { width: w, height: h, data } = img;
-  const cam = camera(markers, w, h);
+  const cam = camera(markers, w, h, profile.a, profile.b);
   function gray(x, y) {
     const [u, v] = cam.at(x, y, 0);
     if (u < 0 || u >= w || v < 0 || v >= h) return NaN;
@@ -337,10 +383,10 @@ export function mount(img, markers) {
 
 // When the carriage is obscured, the operator photographs its side up.
 // Use the projected axes, since the four codes are offset from side midpoints.
-export function frameUp(options, w, h) {
+export function frameUp(options, w, h, profile = large) {
   const limit = (Math.PI * 36) / 180;
   const aligned = options.filter(({ markers }) => {
-    const { at } = camera(markers, w, h);
+    const { at } = camera(markers, w, h, profile.a, profile.b);
     const [x, y] = at(0, 0, 0),
       [u, v] = at(0, -60, 0);
     const [l, t] = at(-50, 0, 0),
@@ -355,18 +401,10 @@ export function frameUp(options, w, h) {
   return aligned[0];
 }
 
-// PP1 square opening. The camera estimate is used only to locate search strips.
-// Final homography uses the four fitted boundaries, without a stitch offset.
-export const PP1 = Object.freeze({
-  outer: 169,
-  opening: 130,
-  field: 100,
-  height: 8.9,
-});
-export function geometry(img, markers) {
+export function geometry(img, markers, profile = large) {
   const { width: w, height: h, data } = img;
-  const cam = camera(markers, w, h, 36, 78, 0.74, PP1.height);
-  const half = PP1.opening / 2;
+  const cam = camera(markers, w, h, profile.a, profile.b, 0.74, profile.height);
+  const half = profile.opening / 2;
   const failure = new Error(
     "The inner edges are unclear. Try even lighting and smooth out folds.",
   );
@@ -392,7 +430,8 @@ export function geometry(img, markers) {
   }
   function line(side, mode) {
     const hits = [];
-    for (let t = -52; t <= 52; t++) {
+    for (let index = -52; index <= 52; index++) {
+      const t = (index * half) / 65;
       const l = (z) =>
         side === 0
           ? light(t, -z)
@@ -484,13 +523,18 @@ export function geometry(img, markers) {
     const slopes = [];
     for (const [a, b] of hits)
       for (const [x, y] of hits)
-        if (x - a >= 30) slopes.push((y - b) / (x - a));
+        if (x - a >= (30 * half) / 65) slopes.push((y - b) / (x - a));
     let m = median(slopes),
       q = median(hits.map(([x, y]) => y - m * x));
     let good;
     for (const tol of [0.85, 0.55]) {
       good = hits.filter(([x, y]) => Math.abs(y - m * x - q) < tol);
-      if (good.length < 60 || good[0][0] > -30 || good.at(-1)[0] < 30) fail();
+      if (
+        good.length < 60 ||
+        good[0][0] > (-30 * half) / 65 ||
+        good.at(-1)[0] < (30 * half) / 65
+      )
+        fail();
       const X = mean(good.map((p) => p[0])),
         Y = mean(good.map((p) => p[1]));
       m =
@@ -506,7 +550,7 @@ export function geometry(img, markers) {
     const inside = median(
       Array.from({ length: 61 }, (_, i) => {
         const u = i - 30,
-          z = 60;
+          z = half - 5;
         return side === 0
           ? light(u, -z)
           : side === 1
@@ -539,8 +583,9 @@ export function geometry(img, markers) {
     corner(bottom, left),
   ];
   const map = projection(opening);
-  const at = (x, y) => map(0.5 + x / PP1.opening, 0.5 + y / PP1.opening);
-  const r = PP1.field / 2;
+  const at = (x, y) =>
+    map(0.5 + x / profile.opening, 0.5 + y / profile.opening);
+  const r = profile.field / 2;
   const corners = [at(-r, -r), at(r, -r), at(r, r), at(-r, r)];
   if (opening.some(([x, y]) => !(x >= 0 && y >= 0 && x < w && y < h))) fail();
   return { corners, opening, lines, at, skew: cam.skew, cos: cam.cos };

@@ -22,8 +22,8 @@ interface UseCanvasViewportOptions {
   containerRef: RefObject<HTMLDivElement | null>;
   pesData: PesPatternData | null;
   uploadedPesData: PesPatternData | null;
-  machineInfo: MachineInfo | null;
-  photoMode?: boolean;
+  machineInfo: Pick<MachineInfo, "maxWidth" | "maxHeight"> | null;
+  photoSize?: number;
 }
 
 export function useCanvasViewport({
@@ -31,7 +31,7 @@ export function useCanvasViewport({
   pesData,
   uploadedPesData,
   machineInfo,
-  photoMode = false,
+  photoSize = 0,
 }: UseCanvasViewportOptions) {
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
   const [stageScale, setStageScale] = useState(1);
@@ -67,9 +67,14 @@ export function useCanvasViewport({
   // Reset viewport when pattern changes (during render, not in effect)
   // This follows the React-recommended pattern for deriving state from props
   const [lastFit, setLastFit] = useState("");
-  const fitKey = photoMode
-    ? "photo-" + containerSize.width + "-" + containerSize.height
-    : "normal";
+  const fitKey = photoSize
+    ? "photo-" +
+      photoSize +
+      "-" +
+      containerSize.width +
+      "-" +
+      containerSize.height
+    : "normal-" + machineInfo?.maxWidth + "-" + machineInfo?.maxHeight;
   const currentPattern = uploadedPesData || pesData;
   if (
     currentPattern &&
@@ -88,8 +93,8 @@ export function useCanvasViewport({
     const newInitialScale = calculateInitialScale(
       containerSize.width,
       containerSize.height,
-      photoMode ? 1300 : viewWidth,
-      photoMode ? 1300 : viewHeight,
+      photoSize || viewWidth,
+      photoSize || viewHeight,
     );
 
     // Update state during render when pattern changes

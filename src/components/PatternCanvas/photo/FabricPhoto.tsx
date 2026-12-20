@@ -1,3 +1,4 @@
+import type { Field } from "@/stores/useHoopStore";
 import { useEffect, useRef, useState } from "react";
 import { Camera, FolderOpen, QrCode, X } from "lucide-react";
 import qr from "qrcode-generator";
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 
 export type FabricOverlay = {
+  field: Field;
   image: ImageBitmap;
   opacity: number;
   source: Blob;
@@ -160,8 +162,9 @@ function Capture({ value, onChange, close }: Props & { close: () => void }) {
       <DialogHeader>
         <DialogTitle>Fabric photo · PP1</DialogTitle>
         <DialogDescription>
-          Use the 100 × 100 mm hoop. Include all four markers and keep the
-          mounting side at the top. Take a straight overhead photo at 1×.
+          Use the 100 × 100 or 70 × 70 mm hoop. Include all four markers and
+          keep the mounting side at the top. Take a straight overhead photo at
+          1×.
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap gap-2 items-center">
@@ -234,6 +237,10 @@ function Capture({ value, onChange, close }: Props & { close: () => void }) {
       ) : (
         value && (
           <>
+            <strong>
+              Detected {value.field} × {value.field} mm{" "}
+              {value.field === 70 ? "(MFP70, experimental)" : ""}
+            </strong>
             <Preview blob={value.preview} />
             <div className="text-sm space-y-1">
               <p>

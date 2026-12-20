@@ -1,3 +1,4 @@
+import { fitsLayout } from "../utils/hoopLayout";
 import type {
   MachineInfo,
   PatternInfo,
@@ -727,13 +728,11 @@ export class BrotherPP1Service {
 
     // Dynamic frame selection matching Artspira's GetRealFrame logic:
     // Use Frame70 (0) if pattern fits within 70mm hoop, otherwise Frame100 (1)
-    const patternWidthMM = (boundRight - boundLeft) / 10;
-    const patternHeightMM = (boundBottom - boundTop) / 10;
-    const moveXMM = Math.round(moveX) * 0.1;
-    const moveYMM = Math.round(moveY) * 0.1;
-    const fitsIn70 =
-      Math.abs(moveXMM) <= (70.0 - patternWidthMM) * 0.5 &&
-      Math.abs(moveYMM) <= (70.0 - patternHeightMM) * 0.5;
+    const fitsIn70 = fitsLayout(
+      { minX: boundLeft, maxX: boundRight, minY: boundTop, maxY: boundBottom },
+      patternOffset ?? { x: 0, y: 0 },
+      70,
+    );
     const frame = fitsIn70 ? 0 : 1;
 
     // Send layout with pattern bounds relative to hoop center

@@ -11,10 +11,10 @@ self.onmessage = async ({ data: file }: MessageEvent<Blob>) => {
     const ctx = raw.getContext("2d", { willReadFrequently: true })!;
     ctx.drawImage(bitmap, 0, 0, w, h);
     bitmap.close();
-    const { markers, opening, corners, orientation, cos, skew, lines } = detect(
-      ctx.getImageData(0, 0, w, h),
-    );
-    const output = new OffscreenCanvas(1300, 1300);
+    const { field, markers, opening, corners, orientation, cos, skew, lines } =
+      detect(ctx.getImageData(0, 0, w, h));
+    const side = field === 70 ? 955 : 1300;
+    const output = new OffscreenCanvas(side, side);
     rectify(raw, output, opening);
     ctx.lineWidth = Math.max(2, w / 420);
     ctx.strokeStyle = "#00ffd9";
@@ -48,6 +48,7 @@ self.onmessage = async ({ data: file }: MessageEvent<Blob>) => {
     if (lines.some((l) => l.mode !== "normal"))
       warnings.push("Low contrast. Check all four edges.");
     self.postMessage({
+      field,
       image: output.transferToImageBitmap(),
       preview: await raw.convertToBlob({ type: "image/jpeg", quality: 0.9 }),
       warnings,

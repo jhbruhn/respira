@@ -1,13 +1,22 @@
 import { Rect, Group } from "react-konva";
 
-export function HoopGuides() {
+export function HoopGuides({
+  opening,
+  field,
+}: {
+  opening: number;
+  field: number;
+}) {
+  const outer = opening * 5,
+    inner = field * 5,
+    margin = outer - inner;
   return (
     <Group listening={false}>
       {[
-        [-650, -650, 1300, 150],
-        [-650, 500, 1300, 150],
-        [-650, -500, 150, 1000],
-        [500, -500, 150, 1000],
+        [-outer, -outer, 2 * outer, margin],
+        [-outer, inner, 2 * outer, margin],
+        [-outer, -inner, margin, 2 * inner],
+        [inner, -inner, margin, 2 * inner],
       ].map(([x, y, width, height], i) => (
         <Rect
           key={i}
@@ -18,7 +27,7 @@ export function HoopGuides() {
           fill="rgba(8,16,30,.38)"
         />
       ))}
-      {[650, 500].map((r) => (
+      {[outer, inner].map((r) => (
         <Group key={r}>
           <Rect
             x={-r}
@@ -35,7 +44,7 @@ export function HoopGuides() {
             y={-r}
             width={2 * r}
             height={2 * r}
-            stroke={r === 650 ? "#38bdf8" : "#34d399"}
+            stroke={r === outer ? "#38bdf8" : "#34d399"}
             strokeWidth={2}
             strokeScaleEnabled={false}
           />

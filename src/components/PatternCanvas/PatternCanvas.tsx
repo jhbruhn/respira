@@ -1,7 +1,8 @@
+import { resolveHoop, useHoopStore, type Field } from "@/stores/useHoopStore";
 import { Placement } from "./photo/Placement";
 import { HoopGuides } from "./photo/HoopGuides";
 import { usePatternValidation } from "@/hooks/domain/usePatternValidation";
-import { useRef, useMemo, useState, useCallback } from "react";
+import { useEffect, useRef, useMemo, useState, useCallback } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   useMachineStore,
@@ -28,8 +29,6 @@ import { ZoomControls } from "./ZoomControls";
 import { PatternLayer } from "./PatternLayer";
 import { Switch } from "@/components/ui/switch";
 import { useCanvasViewport, usePatternTransform } from "@/hooks";
-
-const offlinePP1 = { maxWidth: 1000, maxHeight: 1000 };
 
 export function PatternCanvas() {
   // Machine store
@@ -68,11 +67,24 @@ export function PatternCanvas() {
     })),
   );
 
+  const selection = useHoopStore();
+  useEffect(
+    () => () => {
+      useHoopStore.getState().identify(null);
+    },
+    [pesData],
+  );
+  const hoop = resolveHoop(machineInfo, selection);
+  const opening = hoop.field === 70 ? 95.5 : 130;
   const [fabric, setFabric] = useState<FabricOverlay | null>(null);
   const [owner, setOwner] = useState(pesData);
   if (owner !== pesData) {
     setOwner(pesData);
     setFabric(null);
+  }
+  function changePhoto(value: FabricOverlay | null) {
+    selection.identify(value?.field ?? null);
+    setFabric(value);
   }
   // Derived state: pattern is uploaded if machine has pattern info
   const patternUploaded = usePatternUploaded();
@@ -85,7 +97,8 @@ export function PatternCanvas() {
     !uploadedPesData &&
     !patternUploaded &&
     (!machineInfo ||
-      (machineInfo.maxWidth === 1000 && machineInfo.maxHeight === 1000));
+      ([700, 1000].includes(machineInfo.maxWidth) &&
+        machineInfo.maxHeight === machineInfo.maxWidth));
   const photoMode = editable && !!fabric;
   // Canvas viewport (zoom, pan, container size)
   const {
@@ -99,11 +112,11 @@ export function PatternCanvas() {
     handleStageDragStart,
     handleStageDragEnd,
   } = useCanvasViewport({
-    photoMode,
+    photoSize: photoMode ? opening * 10 : 0,
     containerRef,
     pesData,
     uploadedPesData,
-    machineInfo,
+    machineInfo: hoop,
   });
 
   // Handler for position preset selection
@@ -142,7 +155,7 @@ export function PatternCanvas() {
   const angle = preview?.angle ?? localPatternRotation;
   const { fits } = usePatternValidation({
     pesData,
-    machineInfo: machineInfo ?? offlinePP1,
+    machineInfo: hoop,
     patternOffset: position,
     patternRotation: angle,
   });
@@ -205,7 +218,9 @@ export function PatternCanvas() {
               )}
             </div>
             <div className="flex items-center gap-1.5">
-              {editable && <FabricPhoto value={fabric} onChange={setFabric} />}
+              {editable && (
+                <FabricPhoto value={fabric} onChange={changePhoto} />
+              )}
               <SunIcon className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
               <Switch
                 checked={previewDark}
@@ -216,7 +231,55 @@ export function PatternCanvas() {
             </div>
           </div>
         </div>
-        {photoMode && <Placement fits={fits} />}
+        {editable && (
+          <div className="flex items-center flex-wrap gap-3 text-xs">
+            <label className="flex items-center gap-1">
+              Hoop
+              <select
+                aria-label="Hoop size"
+                className="bg-background border rounded px-2 py-1"
+                value={selection.manual ?? "auto"}
+                disabled={!!fabric}
+                onChange={(e) =>
+                  selection.select(
+                    e.target.value === "auto"
+                      ? null
+                      : (Number(e.target.value) as Field),
+                  )
+                }
+              >
+                <option value="auto">
+                  Auto (
+                  {selection.detected ??
+                    (machineInfo?.maxWidth === 700 ? 70 : 100)}{" "}
+                  mm)
+                </option>
+                <option value="70">70 × 70 mm</option>
+                <option value="100">100 × 100 mm</option>
+              </select>
+            </label>
+            {photoMode && (
+              <Placement
+                fits={fits && !hoop.conflict}
+                field={hoop.field}
+                opening={opening}
+              />
+            )}
+            {hoop.conflict ? (
+              <span role="alert" className="text-red-500">
+                Hoop mismatch. Upload blocked. Remove the photo and check hoop
+                size.
+              </span>
+            ) : (
+              <span className="text-muted-foreground">
+                {hoop.field === 70 ? "MFP70 · Experimental. " : ""}
+                {photoMode
+                  ? "Verify the detected size."
+                  : "Check the installed hoop before uploading."}
+              </span>
+            )}
+          </div>
+        )}
       </CardHeader>
       <CardContent className="px-4 pt-0 pb-4 flex-1 flex flex-col min-h-0">
         <div
@@ -251,25 +314,25 @@ export function PatternCanvas() {
                         image={fabric.image}
                         listening={false}
                         opacity={fabric.opacity}
-                        x={-650}
-                        y={-650}
-                        width={1300}
-                        height={1300}
+                        x={-opening * 5}
+                        y={-opening * 5}
+                        width={opening * 10}
+                        height={opening * 10}
                       />
                     )}
                     {!photoMode && (
                       <Grid
                         gridSize={100}
                         bounds={displayPattern.bounds}
-                        machineInfo={machineInfo}
+                        machineInfo={hoop}
                         colorOverride={canvasGridColor}
                       />
                     )}
                     <Origin colorOverride={canvasOriginColor} />
                     {photoMode ? (
-                      <HoopGuides />
+                      <HoopGuides opening={opening} field={hoop.field} />
                     ) : (
-                      machineInfo && <Hoop machineInfo={machineInfo} />
+                      <Hoop machineInfo={hoop} />
                     )}
                   </>
                 )}
@@ -285,7 +348,7 @@ export function PatternCanvas() {
                     offset={localPatternOffset}
                     rotation={localPatternRotation}
                     photoMode={photoMode}
-                    fits={fits}
+                    fits={fits && !hoop.conflict}
                     isInteractive={true}
                     showProgress={false}
                     currentStitchIndex={0}
@@ -337,7 +400,7 @@ export function PatternCanvas() {
                     patternRotation={angle}
                     offset={position}
                     onRotate={setPatternRotation}
-                    machineInfo={machineInfo ?? offlinePP1}
+                    machineInfo={hoop}
                     onPositionSelect={handlePositionPreset}
                     disabled={false}
                   />
