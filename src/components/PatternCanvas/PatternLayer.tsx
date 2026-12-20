@@ -5,8 +5,8 @@
  * Handles both interactive (draggable/rotatable) and locked states
  */
 
-import { useMemo, memo, type RefObject } from "react";
-import { Group, Transformer } from "react-konva";
+import { useCallback, useMemo, memo, type RefObject } from "react";
+import { Group, Rect, Transformer } from "react-konva";
 import type Konva from "konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { PesPatternData } from "../../formats/import/pesImporter";
@@ -21,10 +21,13 @@ interface PatternLayerProps {
   offset: { x: number; y: number };
   rotation?: number;
   isInteractive: boolean;
+  photoMode?: boolean;
+  fits?: boolean;
   showProgress?: boolean;
   currentStitchIndex?: number;
   patternGroupRef?: RefObject<Konva.Group | null>;
   transformerRef?: RefObject<Konva.Transformer | null>;
+  onPreview?: (point: { x: number; y: number; angle: number } | null) => void;
   onDragEnd?: (e: Konva.KonvaEventObject<DragEvent>) => void;
   onTransformEnd?: (e: KonvaEventObject<Event>) => void;
   attachTransformer?: () => void;
@@ -35,10 +38,13 @@ export const PatternLayer = memo(function PatternLayer({
   offset,
   rotation = 0,
   isInteractive,
+  photoMode = false,
+  fits = true,
   showProgress = false,
   currentStitchIndex = 0,
   patternGroupRef,
   transformerRef,
+  onPreview,
   onDragEnd,
   onTransformEnd,
   attachTransformer,
@@ -56,36 +62,56 @@ export const PatternLayer = memo(function PatternLayer({
     [pesData.penStitches],
   );
 
+  // Keep the refs stable while the live bounds change during rotation.
+  const bindGroup = useCallback(
+    (node: Konva.Group | null) => {
+      if (patternGroupRef) patternGroupRef.current = node;
+      if (node) attachTransformer?.();
+    },
+    [patternGroupRef, attachTransformer],
+  );
+  const bindTransformer = useCallback(
+    (node: Konva.Transformer | null) => {
+      if (transformerRef) transformerRef.current = node;
+      if (node) attachTransformer?.();
+    },
+    [transformerRef, attachTransformer],
+  );
+  function preview(e: KonvaEventObject<Event>) {
+    const node = e.currentTarget;
+    onPreview?.({ x: node.x(), y: node.y(), angle: node.rotation() });
+  }
   const groupName = isInteractive ? "pattern-group" : "uploaded-pattern-group";
 
   return (
     <>
       <Group
         name={groupName}
-        ref={
-          isInteractive
-            ? (node) => {
-                if (patternGroupRef) {
-                  patternGroupRef.current = node;
-                }
-                // Set initial rotation from state
-                if (node && isInteractive) {
-                  node.rotation(rotation);
-                  // Try to attach transformer when group is mounted
-                  if (attachTransformer) {
-                    attachTransformer();
-                  }
-                }
-              }
-            : undefined
-        }
+        ref={isInteractive ? bindGroup : undefined}
+        rotation={rotation}
         draggable={isInteractive}
         x={offset.x}
         y={offset.y}
         offsetX={center.x}
         offsetY={center.y}
-        onDragEnd={isInteractive ? onDragEnd : undefined}
-        onTransformEnd={isInteractive ? onTransformEnd : undefined}
+        onDragMove={onPreview ? preview : undefined}
+        onTransform={onPreview ? preview : undefined}
+        onDragEnd={
+          isInteractive
+            ? (e) => {
+                onPreview?.(null);
+                onDragEnd?.(e);
+              }
+            : undefined
+        }
+        onTransformEnd={
+          isInteractive
+            ? (e) => {
+                onPreview?.(null);
+                onTransformEnd?.(e);
+              }
+            : undefined
+        }
         onMouseEnter={
           isInteractive
             ? (e) => {
@@ -109,27 +135,42 @@ export const PatternLayer = memo(function PatternLayer({
           currentStitchIndex={currentStitchIndex}
           showProgress={showProgress}
         />
-        <PatternBounds bounds={pesData.bounds} />
+        {photoMode ? (
+          <Rect
+            x={pesData.bounds.minX}
+            y={pesData.bounds.minY}
+            width={pesData.bounds.maxX - pesData.bounds.minX}
+            height={pesData.bounds.maxY - pesData.bounds.minY}
+            fill="transparent"
+            stroke={fits ? "#ffb300" : "#ff3939"}
+            strokeWidth={2.5}
+            strokeScaleEnabled={false}
+            dash={[9, 5]}
+            shadowColor="black"
+            shadowBlur={2}
+            shadowOpacity={0.85}
+          />
+        ) : (
+          <PatternBounds bounds={pesData.bounds} />
+        )}
       </Group>
 
       {/* Transformer only for interactive layer */}
       {isInteractive && transformerRef && (
         <Transformer
-          ref={(node) => {
-            if (transformerRef) {
-              transformerRef.current = node;
-            }
-            // Try to attach transformer when transformer is mounted
-            if (node && attachTransformer) {
-              attachTransformer();
-            }
-          }}
+          ref={bindTransformer}
           enabledAnchors={[]}
           rotateEnabled={true}
-          borderEnabled={true}
+          borderEnabled={!photoMode}
           borderStroke="#FF6B6B"
           borderStrokeWidth={2}
-          rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
+          rotationSnaps={photoMode ? [] : [0, 45, 90, 135, 180, 225, 270, 315]}
+          rotationSnapTolerance={photoMode ? 0 : 5}
+          rotateAnchorCursor="crosshair"
+          anchorFill="#ffffff"
+          anchorStroke="#0369a1"
+          anchorSize={13}
+          anchorCornerRadius={7}
           ignoreStroke={true}
           rotateAnchorOffset={20}
         />

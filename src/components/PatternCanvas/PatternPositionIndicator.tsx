@@ -46,7 +46,7 @@ export function PatternPositionIndicator({
       </div>
       {!isUploading && !isLocked && rotation !== 0 && (
         <div className="text-sm font-semibold text-primary-600 dark:text-primary-400 mb-1">
-          Rotation: {rotation.toFixed(1)}°
+          Rotation: {(rotation > 180 ? rotation - 360 : rotation).toFixed(1)}°
         </div>
       )}
       <div className="text-xs text-gray-600 dark:text-gray-400 italic">

@@ -41,6 +41,7 @@
     "konva": "^10.0.12",
     "lucide-react": "^0.562.0",
     "pyodide": "^0.29.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-konva": "^19.2.1",

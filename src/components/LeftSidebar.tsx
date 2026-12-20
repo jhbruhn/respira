@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Button } from "./ui/button";
 import { useShallow } from "zustand/react/shallow";
 import { useMachineStore, usePatternUploaded } from "../stores/useMachineStore";
 import { usePatternStore } from "../stores/usePatternStore";
@@ -20,6 +22,7 @@ export function LeftSidebar() {
     })),
   );
 
+  const [offline, setOffline] = useState(false);
   // Derived state: pattern is uploaded if machine has pattern info
   const patternUploaded = usePatternUploaded();
   const hasPattern = pesData || uploadedPesData;
@@ -30,7 +33,12 @@ export function LeftSidebar() {
       {!isConnected && <ConnectionPrompt />}
 
       {/* Pattern File - Show during upload stage (before pattern is uploaded) */}
-      {isConnected && !patternUploaded && <FileUpload />}
+      {!isConnected && !offline && !patternUploaded && (
+        <Button variant="outline" onClick={() => setOffline(true)}>
+          Preview PES offline
+        </Button>
+      )}
+      {(isConnected || offline) && !patternUploaded && <FileUpload />}
 
       {/* Compact Pattern Summary - Show after upload (during sewing stages) */}
       {isConnected && patternUploaded && hasPattern && <PatternSummaryCard />}

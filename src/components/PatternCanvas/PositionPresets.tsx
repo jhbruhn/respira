@@ -1,3 +1,4 @@
+import { Coordinates, Rotation, panel } from "./PlacementControls";
 /**
  * PositionPresets Component
  *
@@ -24,8 +25,10 @@ export type PositionPreset =
 interface PositionPresetsProps {
   pesData: PesPatternData;
   patternRotation: number;
-  machineInfo: MachineInfo;
+  machineInfo: Pick<MachineInfo, "maxWidth" | "maxHeight">;
   onPositionSelect: (offset: { x: number; y: number }) => void;
+  offset: { x: number; y: number };
+  onRotate: (angle: number) => void;
   disabled: boolean;
 }
 
@@ -39,7 +42,7 @@ function calculatePresetOffset(
   preset: PositionPreset,
   pesData: PesPatternData,
   patternRotation: number,
-  machineInfo: MachineInfo,
+  machineInfo: Pick<MachineInfo, "maxWidth" | "maxHeight">,
 ): { x: number; y: number } {
   // Use rotated bounds if rotation is applied
   const bounds =
@@ -114,6 +117,8 @@ export function PositionPresets({
   patternRotation,
   machineInfo,
   onPositionSelect,
+  offset,
+  onRotate,
   disabled,
 }: PositionPresetsProps) {
   const handleClick = (preset: PositionPreset) => {
@@ -127,29 +132,33 @@ export function PositionPresets({
   };
 
   return (
-    <div className="absolute top-2 sm:top-2.5 right-2 sm:right-2.5 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm p-2 sm:p-2.5 rounded-lg shadow-lg z-10">
-      <h4 className="m-0 mb-1.5 text-xs font-semibold text-gray-900 dark:text-gray-100 border-b border-gray-300 dark:border-gray-600 pb-1">
-        Align
-      </h4>
-      <div className="grid grid-cols-3 gap-0.5">
-        {presetGrid.map((row, rowIdx) =>
-          row.map(({ preset, label }) => (
-            <button
-              key={preset}
-              onClick={() => handleClick(preset)}
-              disabled={disabled}
-              title={label}
-              className={`w-6 h-6 sm:w-7 sm:h-7 rounded border border-gray-300 dark:border-gray-600
+    <div className="absolute top-2 right-2 max-h-[calc(100%-4rem)] overflow-y-auto z-10 flex flex-col gap-2 w-44">
+      <div className={panel}>
+        <h4 className="m-0 mb-1.5 text-xs font-semibold text-gray-900 dark:text-gray-100 border-b border-gray-300 dark:border-gray-600 pb-1">
+          Align
+        </h4>
+        <div className="grid grid-cols-3 gap-1">
+          {presetGrid.map((row, rowIdx) =>
+            row.map(({ preset, label }) => (
+              <button
+                key={preset}
+                onClick={() => handleClick(preset)}
+                disabled={disabled}
+                title={label}
+                className={`w-full h-7 rounded border border-gray-300 dark:border-gray-600
                 flex items-center justify-center
                 hover:bg-primary-100 dark:hover:bg-primary-900 hover:border-primary-400 dark:hover:border-primary-500
                 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent
                 transition-colors cursor-pointer`}
-            >
-              <DotIndicator row={rowIdx} preset={preset} />
-            </button>
-          )),
-        )}
+              >
+                <DotIndicator row={rowIdx} preset={preset} />
+              </button>
+            )),
+          )}
+        </div>
+        <Coordinates offset={offset} move={onPositionSelect} />
       </div>
+      <Rotation angle={patternRotation} rotate={onRotate} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("electronAPI", {
   invoke: (channel: string, ...args: unknown[]) => {
     const validChannels = [
+      "fabric:photo",
       "storage:savePattern",
       "storage:getPattern",
       "storage:getLatest",
